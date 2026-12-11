@@ -9,14 +9,14 @@ typedef enum { ACT_NONE, ACT_NEW_GAME, ACT_LOAD_SLOT, ACT_SAVE_SLOT, ACT_TO_TITL
 #define SLOT_COUNT 3
 typedef struct { uint8_t auto_speed; /* 0 медленно, 1 средне, 2 быстро */ uint8_t fade; /* плавные переходы */ } Settings;
 typedef struct {
-    Screen scr, back; int back_sel; int slots_save;
+    Screen scr, back; int back_sel; int slots_save;           /* slots_save: 1 = режим сохранения, 0 = загрузки */
     Menu menu; char lbl[MENU_MAX][64]; Settings st; uint8_t slot_used[SLOT_COUNT];
-    Action act; int arg; int dirty;
+    Action act; int arg; int dirty;                           /* act/arg - результат последнего app_input */
 } App;
-void app_init(App *a, const uint8_t used[SLOT_COUNT], const Settings *st);
-void app_input(App *a, uint32_t keys, int tapY);
+void app_init(App *a, const uint8_t used[SLOT_COUNT], const Settings *st);   /* начинает с заглавного экрана */
+void app_input(App *a, uint32_t keys, int tapY);              /* tapY < 0 - касания нет */
 void app_set_slot(App *a, int n, int used);
 void app_open_pause(App *a);
 void app_to_title(App *a);
-int app_auto_frames(const App *a, int base);
+int  app_auto_frames(const App *a, int base);                 /* масштаб авто-режима по настройке */
 #endif

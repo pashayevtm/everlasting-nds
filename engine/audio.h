@@ -4,5 +4,5 @@
    не меняя остальной код. name - строка из сценария, напр. music_list["door"]; пустая строка = остановить музыку. */
 void audio_music(const char *name);
 void audio_sfx(const char *name);
-const char *audio_current_music(void);
+const char *audio_current_music(void);   /* для тестов и отладки */
 #endif

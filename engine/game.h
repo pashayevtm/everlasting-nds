@@ -3,21 +3,22 @@
 #include "vm.h"
 #include "gfx.h"
 #define HIST_N 32
-#define READ_BYTES 8192
-typedef struct { char name[32]; char text[384]; uint8_t has_name; } HistEntry;
+#define READ_BYTES 8192            /* 65536 реплик */
+typedef struct { char name[32]; char text[384]; uint8_t has_name; } HistEntry;   /* копия: переживает смену буферов */
 typedef struct { uint32_t magic, version; VMSave vm; GfxSaved gfx; uint32_t sum; } SaveBlob;
 typedef struct {
     VM vm; Gfx gfx; uint8_t read[READ_BYTES];
     HistEntry hist[HIST_N]; int hcount, hhead; int scene_dirty;
-    char tbuf[512], cbuf[8][160];
+    char tbuf[512], cbuf[8][160];        /* развёрнутые [переменные] текущей реплики и вариантов */
 } Game;
-int game_init(Game *g, const uint8_t *script, uint32_t size, const uint8_t *pack);
-int game_init_src(Game *g, const uint8_t *script, uint32_t size, GfxRead rd, void *ctx);
-int game_next(Game *g, Event *e);
+int  game_init(Game *g, const uint8_t *script, uint32_t size, const uint8_t *pack);          /* ассеты в памяти */
+int  game_init_src(Game *g, const uint8_t *script, uint32_t size, GfxRead rd, void *ctx);    /* ассеты из файла */
+/* Следующее событие для интерфейса: EV_SAY, EV_MENU, EV_MUSIC. Фон и спрайты применяются сами (scene_dirty=1). 0 = конец. */
+int  game_next(Game *g, Event *e);
 void game_choose(Game *g, int i);
-int hist_get(const Game *g, int back, HistEntry *out);
+int  hist_get(const Game *g, int back, HistEntry *out);      /* back=0 - последняя реплика */
 void game_save(const Game *g, SaveBlob *b);
-int game_load(Game *g, const SaveBlob *b);
-int game_save_valid(const SaveBlob *b);
-int game_auto_frames(const char *text);
+int  game_load(Game *g, const SaveBlob *b);                  /* 0 = повреждено; затем вызвать game_next - покажет ту же реплику */
+int  game_save_valid(const SaveBlob *b);                      /* магия, версия и контрольная сумма совпали */
+int  game_auto_frames(const char *text);                     /* сколько кадров ждать в авто-режиме */
 #endif
