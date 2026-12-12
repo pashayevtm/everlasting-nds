@@ -148,6 +148,10 @@ data:
 	cp data/font.bin embed/font.bin
 	python3 tools/mkassets.py embed/assets.bin $(ASSETS)
 	cp embed/assets.bin nitrofs/assets.bin
+	cp embed/script.bin nitrofs/script.bin
+	cp embed/font.bin nitrofs/font.bin
+	cp data/config.cfg nitrofs/config.bin
+	python3 tools/mkaudio.py nitrofs/audio.bin data/audio.tsv
 
 test:
 	python3 tests/run_tests.py
@@ -156,6 +160,10 @@ test:
 	gcc -Wall tests/text_test.c engine/text.c -Iengine -o /tmp/tt && /tmp/tt data/font.bin /tmp/out.pgm
 	gcc -Wall tests/gfx_test.c engine/gfx.c -Iengine -o /tmp/gt && python3 tools/mkassets.py /tmp/a_raw.bin $(ASSETS) --raw && python3 tools/mkassets.py /tmp/a.bin $(ASSETS) && /tmp/gt /tmp/a_raw.bin /tmp/a.bin /tmp/g.ppm
 	gcc tests/game_test.c engine/game.c engine/vm.c engine/gfx.c -Iengine -o /tmp/gm && python3 tools/rpy2bin.py /tmp/s.bin tests/realistic.rpy && python3 tools/mkassets.py /tmp/a.bin $(ASSETS) && /tmp/gm /tmp/s.bin /tmp/a.bin
+	gcc -DVM_PAGE=96 -Wall -Wextra tests/stream_test.c engine/game.c engine/vm.c engine/gfx.c -Iengine -o /tmp/st && python3 tools/rpy2bin.py /tmp/r.bin tests/realistic.rpy && python3 tools/mkassets.py /tmp/a.bin $(ASSETS) && /tmp/st /tmp/r.bin /tmp/a.bin
+	python3 tests/tools_test.py
+	python3 tests/audio_test.py
+	gcc -Wall tests/config_test.c engine/config.c -Iengine -o /tmp/ct && /tmp/ct
 	gcc -fsyntax-only -Wall -Wextra -Itests/stubs -Iengine source/main.c
 
 #---------------------------------------------------------------------------------

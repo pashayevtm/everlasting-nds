@@ -60,3 +60,8 @@ label finale:
     scene cg d1_test with fade
     hide sl with dissolve
     "Конец."
+    return
+
+label never_used:
+    "Сюда никто не прыгает."
+    jump finale

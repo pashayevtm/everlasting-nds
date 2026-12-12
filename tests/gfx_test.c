@@ -6,7 +6,7 @@ static int file_read(void *ctx, uint32_t off, void *dst, uint32_t n) { FILE *f =
 static Gfx GM, GF;                       /* память / файл */
 static uint8_t pack[1 << 22];
 static uint16_t fbm[GFX_W * GFX_H], fbf[GFX_W * GFX_H];
-static void scene(Gfx *g) { gfx_bg(g, "bg ext_camp_gates_day"); gfx_show(g, "sl", "normal"); gfx_show(g, "mi", "smile"); gfx_show(g, "xx", "none"); }
+static void scene(Gfx *g) { gfx_bg(g, "bg ext_camp_gates_day"); gfx_show(g, "sl", "normal", ""); gfx_show(g, "mi", "smile", ""); gfx_show(g, "xx", "none", ""); }
 #define FAIL(m) do { puts("FAIL " m); return 1; } while (0)
 int main(int argc, char **argv) {
     if (argc < 4) return 2;
@@ -19,6 +19,20 @@ int main(int argc, char **argv) {
     if (memcmp(fbm, fbf, sizeof fbm)) FAIL("RLE через файл даёт другую картинку, чем сырой пак в памяти");
     /* scene (смена фона) убирает спрайты, как в Ren'Py */
     gfx_bg(&GF, "bg ext_camp_gates_day"); { int n = 0; for (int i = 0; i < GFX_SLOTS; i++) n += GF.slot[i].ch[0] != 0; if (n) FAIL("gfx_bg не очистил спрайты"); }
+    scene(&GF); gfx_render(&GF, fbf);
+    /* позиции и порядок слоёв: sl слева, mi справа; затем оба в центре - mi (показан позже) сверху */
+    gfx_bg(&GF, "bg ext_camp_gates_day"); gfx_show(&GF, "sl", "normal", "left"); gfx_show(&GF, "mi", "smile", "right"); gfx_render(&GF, fbf);
+    { uint16_t pl = fbf[132 * GFX_W + 64], pr = fbf[132 * GFX_W + 192];
+      if (((pl >> 10 & 31) - (pl & 31)) > 4 || ((pr >> 10 & 31) - (pr & 31)) < 10) FAIL("позиции left/right: цвета тел не на своих местах"); }
+    gfx_bg(&GF, "bg ext_camp_gates_day"); gfx_show(&GF, "sl", "normal", "center"); gfx_show(&GF, "mi", "smile", "center"); gfx_render(&GF, fbf);
+    { uint16_t pc = fbf[132 * GFX_W + 128]; if (((pc >> 10 & 31) - (pc & 31)) < 10) FAIL("слой: позже показанный спрайт должен быть сверху"); }
+    gfx_show(&GF, "sl", "normal", ""); gfx_render(&GF, fbf);                      /* повторный show того же персонажа слой не меняет */
+    { uint16_t pc = fbf[132 * GFX_W + 128]; if (((pc >> 10 & 31) - (pc & 31)) < 10) FAIL("повторный show не должен менять слой"); }
+    gfx_set_pos(&GF, "center", 200); gfx_render(&GF, fbf);
+    { uint16_t pc = fbf[132 * GFX_W + 200]; if (((pc >> 10 & 31) - (pc & 31)) < 10) FAIL("gfx_set_pos не подействовал"); }
+    gfx_set_pos(&GF, "center", 128);
+    GfxSaved sv0; gfx_save(&GF, &sv0); gfx_restore(&GF, &sv0); gfx_render(&GF, fbf);
+    { uint16_t pc = fbf[132 * GFX_W + 128]; if (((pc >> 10 & 31) - (pc & 31)) < 10) FAIL("restore потерял порядок слоёв"); }
     scene(&GF); gfx_render(&GF, fbf);
     /* save/restore сцены */
     GfxSaved sv; gfx_save(&GF, &sv); gfx_restore(&GF, &sv); gfx_render(&GF, fbf);

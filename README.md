@@ -29,3 +29,11 @@
 ## Статус
 См. `PROGRESS.md` и `HANDOFF.md`. Код для консоли ещё не собирался (нет devkitPro там, где писался). Права на графику и музыку игры принадлежат
 их авторам: используйте ресурсы из своей копии игры и проверьте условия распространения.
+
+## Как работать с готовым ROM (без пересборки)
+Движок собирается один раз. Всё содержимое игры лежит в файловой системе ROM (NitroFS): `script.bin` (сценарий), `assets.bin` (фоны, CG, спрайты), `font.bin` (шрифт).
+- `python3 tools/rom_tool.py list everlasting.nds` - список файлов внутри ROM; `extract` - достать файл; `replace rom.nds out.nds script.bin=новый.bin assets.bin=новый.bin` - подменить.
+- `python3 tools/script_edit.py export script.bin строки.tsv` / `import` - править тексты в готовом `script.bin` без компиляции.
+- `python3 tools/update_rom.py base.nds out.nds --rpy ... --assets ... --audio ... --config ...` - всё содержимое одной командой.
+- `python3 tools/patch_rom.py` - название и значок ROM.
+- Пересборка нужна только при изменении кода движка (`engine/`, `source/`).

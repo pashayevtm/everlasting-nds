@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Компилятор подмножества Ren'Py -> байткод ESN1 для движка NDS.
+"""Компилятор подмножества Ren'Py -> байткод ESN2 для движка NDS.
 Использование: rpy2bin.py out.bin in1.rpy [in2.rpy ...]
 Поддержано: define/Character (отображаемые имена), default/$ x = n / True / False / += -=, label, jump, call/return,
 строковые переменные ($ x = "текст", [x] в репликах и вариантах), scene, show (все атрибуты образа), hide, play/stop music, menu, if/elif/else с and/or/not, сравнениями и булевыми переменными.
 Варианты меню с условием ("текст" if cond:) скрываются во время игры. Остальное (python-блоки, screen, transform, with, звуки...) пропускается; сводка выводится в конце."""
 import re, sys, struct
-OP = dict(END=0, SAY=1, BG=2, SHOW=3, HIDE=4, MUSIC=5, JUMP=6, MENU=7, SET=8, ADD=9, JF=10, CALL=11, RET=12, SETS=13)
+OP = dict(END=0, SAY=1, BG=2, SHOW=3, HIDE=4, MUSIC=5, JUMP=6, MENU=7, SET=8, ADD=9, JF=10, CALL=11, RET=12, SETS=13, SFX=14)
 CMP = {'==': 0, '!=': 1, '>': 2, '<': 3, '>=': 4, '<=': 5}
 INV = {'==': '!=', '!=': '==', '>': '<=', '<': '>=', '>=': '<', '<=': '>'}
 FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
-NONE = 0xFFFF
+SNONE = 0xFFFFFFFF        # нет строки (ссылки на строки - 32 бита)
+VNONE = 0xFFFF            # нет флага видимости
+MAX_VARS, MAX_SVARS = 1024, 256
 STR = r'"((?:[^"\\]|\\.)*)"'
 stats = {}
 names = {}          # id персонажа -> отображаемое имя (None = без имени)
@@ -17,7 +19,7 @@ def note(k): stats[k] = stats.get(k, 0) + 1
 
 def unq(s):
     s = re.sub(r'\{[^}]*\}', '', s)
-    return s.replace('\\n', '\n').replace('\\"', '"').replace('\\\\', '\\')
+    return s.replace('\\n', '\n').replace('\\"', '"').replace('\\\\', '\\').replace('%%', '%').replace('[[', '[')
 
 def load(paths):
     L = []
@@ -29,6 +31,13 @@ def load(paths):
             L.append((len(raw) - len(raw.lstrip()), t, f'{p}:{n}'))
     return L
 
+def audio_name(tok):
+    """Имя звука для движка: music_list["door"] -> music_door, "sound/x/y.ogg" -> file_y, идентификатор остаётся как есть."""
+    m = re.match(r'music_list\[[\"\'](\w+)[\"\']\]', tok)
+    if m: return 'music_' + m.group(1)
+    m = re.match(r'[\"\']?(?:.*/)?([^/\"\']+?)(?:\.\w+)?[\"\']?$', tok)
+    if tok[:1] in '"\'' and m: return 'file_' + m.group(1)
+    return tok.strip('"\'')
 def scan_defines(L):
     for _, t, _ in L:
         m = re.match(r'(?:define|\$)\s+(\w+)\s*=\s*Character\(\s*(?:u?"((?:[^"\\]|\\.)*)"|u?\'([^\']*)\'|None)', t)
@@ -153,15 +162,22 @@ def parse(L, i, ind):
             if toks and toks[0] != 'black': nodes.append(('bg', ' '.join(toks)))
             else: nodes.append(('bg', ''))
             continue
-        m = re.match(r'show\s+(.+)$', t)
-        if m and not t.startswith('show_'):
+        m = re.match(r'(?:show|image)\s+(.+)$', t) if t.startswith('show ') else None
+        if m:
+            if t.endswith(':'):                      # ATL-блок под show (pos, anim...): пропускаем тело
+                while i < len(L) and L[i][0] > ind: i += 1
+                m = re.match(r'show\s+(.+):$', t)
             toks = re.split(r'\s+(?:with|at|behind|as|onlayer|zorder)\b', m.group(1))[0].split()
-            if toks: nodes.append(('show', toks[0], ' '.join(toks[1:]))); continue
+            pm = re.search(r'\sat\s+(\w+)', m.group(1))
+            if toks: nodes.append(('show', toks[0], ' '.join(toks[1:]), pm.group(1) if pm else '')); continue
         m = re.match(r'hide\s+(\w+)', t)
         if m: nodes.append(('hide', m.group(1))); continue
         m = re.match(r'play\s+music\s+(\S+)', t)
-        if m: nodes.append(('music', m.group(1).strip('"\''))); continue
+        if m: nodes.append(('music', audio_name(m.group(1)))); continue
         if re.match(r'stop\s+music', t): nodes.append(('music', '')); continue
+        m = re.match(r'play\s+(?:sound|sound_loop|ambience|sound1|sound2|sound3)\s+(\S+)', t)
+        if m: nodes.append(('sfx', audio_name(m.group(1)))); continue
+        if re.match(r'stop\s+(?:sound|sound_loop|ambience)', t): nodes.append(('sfx', '')); continue
         m = re.match(r'(?:(\w+)\s+)?' + STR + r'\s*(?:with\s+\w+)?$', t)
         if m: nodes.append(('say', m.group(1), unq(m.group(2)))); continue
         key = t.split()[0]
@@ -178,17 +194,17 @@ class Emit:
         self.c = bytearray(); self.strs = []; self.sidx = {}; self.vars = {}
         self.labels = {}; self.fix = []; self.say_id = 0; self.svars = {}
     def s(self, x):
-        if x is None: return NONE
+        if x is None: return SNONE
         if x not in self.sidx: self.sidx[x] = len(self.strs); self.strs.append(x)
         return self.sidx[x]
     def v(self, name):
         if name not in self.vars:
-            if len(self.vars) >= 256: raise SystemExit('больше 256 переменных')
+            if len(self.vars) >= MAX_VARS: raise SystemExit(f'больше {MAX_VARS} переменных')
             self.vars[name] = len(self.vars)
         return self.vars[name]
     def sv(self, name):
         if name not in self.svars:
-            if len(self.svars) >= 64: raise SystemExit('больше 64 строковых переменных')
+            if len(self.svars) >= MAX_SVARS: raise SystemExit(f'больше {MAX_SVARS} строковых переменных')
             self.svars[name] = len(self.svars)
         return self.svars[name]
     def expand(self, text):
@@ -233,16 +249,16 @@ class Emit:
             k = n[0]
             if k == 'label': self.labels[n[1]] = len(self.c)
             elif k == 'say':
-                if self.say_id > 65535: raise SystemExit('больше 65536 реплик')
                 who = names.get(n[1], n[1]) if n[1] else None
-                self.op('SAY', 'HHH', self.s(who), self.s(self.expand(n[2])), self.say_id); self.say_id += 1
-            elif k == 'bg': self.op('BG', 'H', self.s(n[1]))
-            elif k == 'show': self.op('SHOW', 'HH', self.s(n[1]), self.s(n[2]))
-            elif k == 'hide': self.op('HIDE', 'H', self.s(n[1]))
-            elif k == 'music': self.op('MUSIC', 'H', self.s(n[1]))
+                self.op('SAY', 'III', self.s(who), self.s(self.expand(n[2])), self.say_id); self.say_id += 1
+            elif k == 'bg': self.op('BG', 'I', self.s(n[1]))
+            elif k == 'show': self.op('SHOW', 'III', self.s(n[1]), self.s(n[2]), self.s(n[3]) if n[3] else SNONE)
+            elif k == 'hide': self.op('HIDE', 'I', self.s(n[1]))
+            elif k == 'music': self.op('MUSIC', 'I', self.s(n[1]))
+            elif k == 'sfx': self.op('SFX', 'I', self.s(n[1]))
             elif k in ('set', 'default'): self.op('SET', 'Hh', self.v(n[1]), n[2])
             elif k == 'add': self.op('ADD', 'Hh', self.v(n[1]), n[2])
-            elif k in ('sset', 'sdefault'): self.op('SETS', 'HH', self.sv(n[1]), self.s(n[2]))
+            elif k in ('sset', 'sdefault'): self.op('SETS', 'HI', self.sv(n[1]), self.s(n[2]))
             elif k == 'jump': self.op('JUMP'); self.addr(n[1])
             elif k == 'call': self.op('CALL'); self.addr(n[1])
             elif k == 'ret': self.op('RET')
@@ -262,23 +278,56 @@ class Emit:
         if not 1 <= len(ch) <= 8: raise SystemExit('menu: нужно 1..8 вариантов')
         vis = []
         for k, (text, body, cond) in enumerate(ch):          # флаги видимости считаем до MENU
-            if cond is None: vis.append(NONE); continue
+            if cond is None: vis.append(VNONE); continue
             try: ast = norm(parse_expr(cond))
-            except Bad: note('unsupported_cond'); vis.append(NONE); continue
+            except Bad: note('unsupported_cond'); vis.append(VNONE); continue
             vid = self.v(f'__vis{len(self.vars)}'); vis.append(vid)
             self.op('SET', 'Hh', vid, 0); f = self.gen_jf(ast); self.op('SET', 'Hh', vid, 1); self.here(f)
         self.op('MENU', 'B', len(ch)); slots = []
         for (text, _, _), vid in zip(ch, vis):
-            self.c += struct.pack('<H', self.s(self.expand(text))); slots.append(self.addr()); self.c += struct.pack('<H', vid)
+            self.c += struct.pack('<I', self.s(self.expand(text))); slots.append(self.addr()); self.c += struct.pack('<H', vid)
         ends = []
         for (text, body, _), sl in zip(ch, slots):
             self.patch(sl, len(self.c)); self.gen(body); self.op('JUMP'); ends.append(self.addr())
         self.here(ends)
 
+def refs(nodes, acc):
+    """Имена меток, на которые ссылаются jump/call внутри узлов (включая вложенные)."""
+    for n in nodes:
+        if n[0] in ('jump', 'call'): acc.add(n[1])
+        elif n[0] == 'if':
+            for _, b in n[1]: refs(b, acc)
+            if n[2]: refs(n[2], acc)
+        elif n[0] == 'menu':
+            for ch in n[1]: refs(ch[1], acc)
+    return acc
+def prune(nodes):
+    """Оставляет только метки, достижимые из start (jump/call и проваливание в следующую метку). Возвращает (узлы, сколько отброшено)."""
+    head, segs, cur = [], [], None
+    for n in nodes:
+        if n[0] == 'label': cur = [n[1], [n]]; segs.append(cur)
+        elif cur is None: head.append(n)
+        else: cur[1].append(n)
+    if not segs: return nodes, 0
+    idx = {s[0]: i for i, s in enumerate(segs)}
+    start = 'start' if 'start' in idx else segs[0][0]
+    seen, todo = set(), [start] + sorted(refs(head, set()))
+    while todo:
+        name = todo.pop()
+        if name in seen or name not in idx: continue
+        seen.add(name); body = segs[idx[name]][1]
+        todo += list(refs(body, set()))
+        last = body[-1] if len(body) > 1 else None
+        if (last is None or last[0] not in ('jump', 'ret')) and idx[name] + 1 < len(segs): todo.append(segs[idx[name] + 1][0])
+    kept = head[:]
+    for s in segs:
+        if s[0] in seen: kept += s[1]
+    return kept, len(segs) - len(seen)
 def main():
     if len(sys.argv) < 3: raise SystemExit(__doc__)
     L = load(sys.argv[2:]); scan_defines(L)
     nodes, _ = parse(L, 0, L[0][0])
+    nodes, dropped = prune(nodes)
     e = Emit()
     e.prescan(nodes)
     e.gen([n for n in nodes if n[0] in ('default', 'sdefault')])                 # прелюдия: значения по умолчанию
@@ -291,9 +340,10 @@ def main():
     code_off = 20; stroff = code_off + len(e.c); blob = bytearray(); offs = []
     base = stroff + 4 * len(e.strs)
     for s in e.strs: offs.append(base + len(blob)); blob += s.encode('utf-8') + b'\0'
-    out = b'ESN1' + struct.pack('<IIII', len(e.strs), stroff, code_off, 0)
+    out = b'ESN2' + struct.pack('<IIII', len(e.strs), stroff, code_off, 0)
     out += bytes(e.c) + b''.join(struct.pack('<I', o) for o in offs) + bytes(blob)
     open(sys.argv[1], 'wb').write(out)
     print(f'{sys.argv[1]}: {len(out)} байт, код {len(e.c)}, строк {len(e.strs)}, меток {len(labs)-1}, переменных {len(e.vars)}, строковых {len(e.svars)}, реплик {e.say_id}')
+    print(f'  недостижимых меток отброшено: {dropped}')
     for k, v in sorted(stats.items()): print('  замечание', k, v)
 if __name__ == '__main__': main()

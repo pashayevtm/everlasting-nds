@@ -1,6 +1,6 @@
 SCENE bg=bg ext_camp_gates_day slots=
-MUSIC music_list["door"]
-SCENE bg=bg ext_camp_gates_day slots=[sl:normal pioneer]
+MUSIC music_door
+SCENE bg=bg ext_camp_gates_day slots=[sl:normal pioneer@center]
 SAY [-] Ты открываешь глаза. Автобус стоит на остановке.
 SAY [me] Где это я?
 SAY [sl] Привет! Добро пожаловать в «Совёнок»!

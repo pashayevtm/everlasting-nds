@@ -1,5 +1,5 @@
-SCENE bg=bg int_house_of_sl_day slots=[sl:smile pioneer]
-MUSIC music_list["door"]
+SCENE bg=bg int_house_of_sl_day slots=[sl:smile pioneer@center]
+MUSIC music_door
 SAY [Славя] Привет, [name]! Тебя зовут Семён.
 SAY [Славя] Добро пожаловать!
 SAY [Семён] Мы ещё не знакомы.

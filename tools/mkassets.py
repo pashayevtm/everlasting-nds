@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Пакует PNG/JPG из каталога в assets.bin (ESA1) для движка.
+"""Пакует PNG/JPG из каталога в assets.bin (ESA2) для движка.
 Имя ассета = имя файла без расширения. Фоны (имя начинается с 'bg_' или 'cg_') -> 256x192 без прозрачности;
 остальное (спрайты) -> сохраняет размер, альфа<128 = прозрачно (индекс 0).
 Пиксели сжимаются RLE (PackBits), если так меньше; --raw отключает сжатие.
@@ -21,9 +21,11 @@ def rle(data):
     return bytes(out)
 def conv(path, name, raw=False):
     im = Image.open(path).convert('RGBA')
-    is_bg = name.startswith(('bg_', 'cg_'))
+    is_bg = name.startswith(('bg_', 'cg_', 'anim_'))
     if is_bg:
-        im = im.convert('RGB').resize((256, 192), Image.LANCZOS)
+        im = im.convert('RGB'); k = min(256 / im.width, 192 / im.height)           # вписать целиком, пустое место чёрное
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+        canvas = Image.new('RGB', (256, 192), (0, 0, 0)); canvas.paste(im, ((256 - im.width) // 2, (192 - im.height) // 2)); im = canvas
         q = im.quantize(256, method=Image.MEDIANCUT, dither=Image.FLOYDSTEINBERG)
         pal = q.getpalette()[:768]; pix = bytes(px(q)); n = len(pal) // 3; flags = 0
     else:
@@ -42,11 +44,19 @@ def main():
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         base, ext = os.path.splitext(f)
         if ext.lower() in ('.png', '.jpg', '.jpeg', '.webp', '.bmp'):
-            if len(base) > 23: raise SystemExit(f'имя слишком длинное: {base}')
             items.append((base, conv(os.path.join(d, f), base, raw)))
-    hdr = 8 + 32 * len(items); off = hdr; ent = b''; data = b''
-    for name, blob in items:
-        ent += name.encode().ljust(24, b'\0') + struct.pack('<II', off + len(data), len(blob)); data += blob
-    with open(out, 'wb') as fo: fo.write(b'ESA1' + struct.pack('<I', len(items)) + ent + data)
+    def fnv(n):
+        h = 0x811C9DC5
+        for c in n.encode(): h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF
+        return h
+    hs = {}
+    for name, _ in items:
+        h = fnv(name)
+        if h in hs: raise SystemExit(f'коллизия хэша: {name} и {hs[h]}')
+        hs[h] = name
+    hdr = 8 + 12 * len(items); data = b''; ent = b''
+    for name, blob in sorted(items, key=lambda it: fnv(it[0])):      # сортировка по хэшу для двоичного поиска
+        ent += struct.pack('<III', fnv(name), hdr + len(data), len(blob)); data += blob
+    with open(out, 'wb') as fo: fo.write(b'ESA2' + struct.pack('<I', len(items)) + ent + data)
     print(f'{out}: {hdr + len(data)} байт, ассетов {len(items)}')
 main()

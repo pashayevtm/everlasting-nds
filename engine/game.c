@@ -2,10 +2,14 @@
 #include <string.h>
 #include <stddef.h>
 #define SAVE_MAGIC 0x31564153u   /* "SAV1" */
-#define SAVE_VERSION 3
+#define SAVE_VERSION 5
 int game_init_src(Game *g, const uint8_t *script, uint32_t size, GfxRead rd, void *ctx) {
     memset(g, 0, sizeof *g);
     return vm_init(&g->vm, script, size) && gfx_init_src(&g->gfx, rd, ctx);
+}
+int game_init_files(Game *g, VMRead srd, void *sctx, uint32_t ssize, GfxRead rd, void *ctx) {
+    memset(g, 0, sizeof *g);
+    return vm_init_src(&g->vm, srd, sctx, ssize) && gfx_init_src(&g->gfx, rd, ctx);
 }
 int game_init(Game *g, const uint8_t *script, uint32_t size, const uint8_t *pack) {
     memset(g, 0, sizeof *g);
@@ -18,7 +22,7 @@ static void hist_push(Game *g, const Event *e) {
     g->hhead = (g->hhead + 1) % HIST_N; if (g->hcount < HIST_N) g->hcount++;
 }
 /* [строковая переменная] хранится в байткоде как 0x01 + 2 символа индекса; разворачиваем в буфер */
-static const char *expand(const Game *g, const char *s, char *out, int cap) {
+static const char *expand(Game *g, const char *s, char *out, int cap) {
     if (!s) return s;
     const char *p = s; while (*p && *p != 1) p++;
     if (!*p) return s;
@@ -36,7 +40,7 @@ int game_next(Game *g, Event *e) {
     while (vm_next(&g->vm, e)) {
         switch (e->type) {
         case EV_BG:   gfx_bg(&g->gfx, e->a); g->scene_dirty = 1; continue;
-        case EV_SHOW: gfx_show(&g->gfx, e->a, e->b ? e->b : ""); g->scene_dirty = 1; continue;
+        case EV_SHOW: gfx_show(&g->gfx, e->a, e->b ? e->b : "", e->c); g->scene_dirty = 1; continue;
         case EV_HIDE: gfx_hide(&g->gfx, e->a); g->scene_dirty = 1; continue;
         case EV_SAY: {
             uint8_t *byte = &g->read[(e->id >> 3) & (READ_BYTES - 1)], bit = (uint8_t)(1u << (e->id & 7));
