@@ -1,0 +1,27 @@
+wait 1
+shot 01_title
+key DOWN
+wait 1
+shot 02_title_down
+key UP
+tap 128 55
+wait 3
+shot 03_game_line1
+key A
+wait 1
+shot 04_game_line2
+key A
+wait 1
+key A
+wait 1
+shot 05_choices
+key DOWN
+wait 1
+shot 06_choice_second
+key START
+wait 1
+shot 07_pause
+key B
+wait 1
+shot 08_resume
+end

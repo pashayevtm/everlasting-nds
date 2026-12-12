@@ -1,0 +1,1 @@
+int nitroFSInit(const char *);

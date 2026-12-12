@@ -1,0 +1,18 @@
+SCENE bg=bg int_house_of_sl_day slots=[sl:smile pioneer@center]
+MUSIC music_door
+SAY [Славя] Привет, [name]! Тебя зовут Семён.
+SAY [Славя] Добро пожаловать!
+SAY [Семён] Мы ещё не знакомы.
+SAY [Семён] Вернулись.
+CHOICE 0: Помочь
+-> pick 1
+SAY [Славя] Ты мне помог!
+SAY [Семён] Всё хорошо.
+SAY [Славя] Теперь ты Алиса.
+CHOICE 0: Видимый, если помог
+CHOICE 1: Всегда, Алиса
+-> pick 2
+SAY [Славя] Ладно.
+SCENE bg=cg d1_test slots=
+SAY [-] Конец.
+END
