@@ -19,7 +19,7 @@
 ## Устройство
 - `tools/rpy2bin.py` - .rpy -> `script.bin` (байткод ESN1). `tools/mkassets.py` - картинки -> `assets.bin` (палитра + RLE). `tools/mkfont.py` - шрифт (кириллица).
 - `engine/vm.c` - интерпретатор; `game.c` - история, прочитанное, сохранения; `gfx.c` - композиция; `text.c` - UTF-8 текст;
-  `menu.c`/`app.c`/`menuview.c` - меню и экраны; `audio_null.c` - заглушка звука.
+  `menu.c`/`app.c`/`menuview.c` - меню и экраны; `audio.c` - чтение и воспроизведение звуков из `nitrofs/audio.bin`.
 - `source/main.c` - всё вместе на консоли. Данные из `embed/` вшиваются шаблонным правилом bin2o (`script_bin`, `font_bin`, `assets_bin`); основной пак ресурсов читается из NitroFS (`nitrofs/assets.bin`).
 - Имена ресурсов: фон `bg_<имя>`, CG `cg_<имя>`, спрайт `<персонаж>_<атрибуты>` (пробелы -> `_`, не длиннее 23 символов), заглавный фон `bg_title`.
 
