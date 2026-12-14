@@ -5,11 +5,13 @@
 #include <filesystem.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "game.h"
 #include "text.h"
 #include "app.h"
 #include "menuview.h"
 #include "audio.h"
+#include "config.h"
 
 #include "script_bin.h"      /* файлы из embed/ -> script_bin, script_bin_size и т.д. (bin2o) */
 #include "font_bin.h"
@@ -24,7 +26,10 @@ static App app;
 static Menu gm;                                   /* варианты ответа в игре */
 static Event e;
 static int subBg, topBg, fatOk;
-static FILE *assets;
+static FILE *assets, *scriptFile, *audioFile;
+static char cfgBuf[16384];
+static int16_t profile[VM_PERSIST];                /* persistent-переменные: everlasting.prs */
+static uint8_t fontBuf[65536];                    /* шрифт из nitro:/font.bin (если есть) */
 static SaveBlob ram[SLOT_COUNT];
 static uint8_t used[SLOT_COUNT];
 static int autoMode, skipMode, inMenu, need, ended, frames, histMode, histOff;
@@ -44,7 +49,7 @@ static const MenuColors MC = { C_TEXT, C_SEL, C_BOX, C_DIM };
 static void drawMenuWidget(const Menu *m) { menu_draw(&txt, m, &MC); }
 static void drawAppScreen(void) {
     text_clear(&txt, C_BG);
-    if (app.scr == SCR_TITLE) text_draw(&txt, "БЕСКОНЕЧНОЕ ЛЕТО", 70, 14, 180, C_NAME);
+    if (app.scr == SCR_TITLE) text_draw(&txt, cfg_get("title") ? cfg_get("title") : "БЕСКОНЕЧНОЕ ЛЕТО", 70, 14, 180, C_NAME);
     drawMenuWidget(&app.menu);
     flip(); app.dirty = 0;
 }
@@ -52,7 +57,11 @@ static void flags(void) { if (autoMode || skipMode) text_draw(&txt, autoMode ? "
 static void drawSay(const Event *ev) {
     text_clear(&txt, C_BG);
     int y = 6;
-    if (ev->a) y = text_draw(&txt, ev->a, 8, y, 200, C_NAME) + 4;
+    if (ev->a) {
+        char key[96]; uint16_t col; snprintf(key, sizeof key, "color.%s", ev->a);       /* цвет имени из config.bin: color.Славя=#ffb400 */
+        BG_PALETTE_SUB[C_NAME] = cfg_color(key, &col) ? col : RGB15(31, 26, 8);
+        y = text_draw(&txt, ev->a, 8, y, 200, C_NAME) + 4;
+    }
     text_draw(&txt, ev->b, 8, y, 240, C_TEXT);
     flags(); flip();
 }
@@ -72,7 +81,7 @@ static void drawHistory(int off) {
     }
     flip();
 }
-static void say(const char *s) { Event ev = { EV_SAY, 0, s, 0, {0}, 0, 0 }; drawSay(&ev); }
+static void say(const char *s) { Event ev = { .type = EV_SAY, .b = s }; drawSay(&ev); }
 static void redrawGame(void) {
     if (inMenu) drawGameMenu(); else if (ended) say("Конец. Нажмите A."); else drawSay(&e);
 }
@@ -85,12 +94,16 @@ static void showTitleBg(void) {
 static int fileRead(void *ctx, uint32_t off, void *dst, uint32_t n) {
     FILE *f = ctx; return fseek(f, (long)off, SEEK_SET) == 0 && fread(dst, 1, n, f) == n;
 }
+static int memRead(void *ctx, uint32_t off, void *dst, uint32_t n) { memcpy(dst, (const uint8_t *)ctx + off, n); return 1; }
 static int initGame(void) {                               /* «прочитанное» переживает новую игру */
     static uint8_t keep[READ_BYTES]; memcpy(keep, game.read, READ_BYTES);
     uint32_t sz = script_bin_size;
-    int ok = assets ? game_init_src(&game, script_bin, sz, fileRead, assets)
-                    : game_init(&game, script_bin, sz, assets_bin);
-    memcpy(game.read, keep, READ_BYTES); return ok;
+    VMRead srd = memRead; void *sctx = (void *)script_bin;
+    if (scriptFile) { fseek(scriptFile, 0, SEEK_END); sz = (uint32_t)ftell(scriptFile); srd = fileRead; sctx = scriptFile; }
+    int ok = game_init_files(&game, srd, sctx, sz, assets ? fileRead : memRead, assets ? (void *)assets : (void *)assets_bin);
+    memcpy(game.read, keep, READ_BYTES);
+    for (int i = 0; i < cfg_count(); i++) if (!strncmp(cfg_key(i), "pos.", 4)) gfx_set_pos(&game.gfx, cfg_key(i) + 4, atoi(cfg_val(i)));
+    return ok;
 }
 static void slotPath(char *b, int n) { sprintf(b, "everlasting%d.sav", n + 1); }
 static void loadFiles(Settings *st) {
@@ -101,6 +114,7 @@ static void loadFiles(Settings *st) {
         if ((f = fopen(p, "rb"))) { if (fread(&ram[i], sizeof(SaveBlob), 1, f) == 1 && game_save_valid(&ram[i])) used[i] = 1; fclose(f); }
     }
     if ((f = fopen("everlasting.rd", "rb"))) { if (fread(game.read, 1, READ_BYTES, f) != READ_BYTES) memset(game.read, 0, READ_BYTES); fclose(f); }
+    if ((f = fopen("everlasting.prs", "rb"))) { if (fread(profile, sizeof profile, 1, f) != 1) memset(profile, 0, sizeof profile); fclose(f); }
     if ((f = fopen("everlasting.cfg", "rb"))) { Settings t; if (fread(&t, sizeof t, 1, f) == 1 && t.auto_speed < 3) *st = t; fclose(f); }
 }
 static void saveSlotFile(int n) {
@@ -113,12 +127,17 @@ static void saveSettings(void) {
     if (!fatOk) return;
     FILE *f = fopen("everlasting.cfg", "wb"); if (f) { fwrite(&app.st, sizeof app.st, 1, f); fclose(f); }
 }
+static void saveProfile(void) {
+    if (!fatOk) return;
+    FILE *f = fopen("everlasting.prs", "wb"); if (f) { fwrite(profile, sizeof profile, 1, f); fclose(f); }
+}
+static void persistSync(void) { if (game_persist_merge(&game, profile)) saveProfile(); }
 static void startPlaying(void) { need = 1; ended = 0; inMenu = 0; autoMode = skipMode = 0; histMode = 0; }
 
 static void doAction(void) {
     switch (app.act) {
-    case ACT_NEW_GAME:  initGame(); startPlaying(); break;
-    case ACT_LOAD_SLOT: if (game_load(&game, &ram[app.arg])) startPlaying(); else app_to_title(&app); break;
+    case ACT_NEW_GAME:  initGame(); persistSync(); startPlaying(); break;
+    case ACT_LOAD_SLOT: if (game_load(&game, &ram[app.arg])) { persistSync(); startPlaying(); } else app_to_title(&app); break;
     case ACT_SAVE_SLOT: game_save(&game, &ram[app.arg]); used[app.arg] = 1; app_set_slot(&app, app.arg, 1); saveSlotFile(app.arg); break;
     case ACT_TO_TITLE:  showTitleBg(); break;
     case ACT_RESUME:    redrawGame(); break;
@@ -135,12 +154,21 @@ int main(void) {
     BG_PALETTE_SUB[C_BG] = RGB15(2, 3, 9);     BG_PALETTE_SUB[C_TEXT] = RGB15(31, 31, 31);
     BG_PALETTE_SUB[C_NAME] = RGB15(31, 26, 8); BG_PALETTE_SUB[C_SEL] = RGB15(12, 31, 20);
     BG_PALETTE_SUB[C_BOX] = RGB15(5, 8, 18);   BG_PALETTE_SUB[C_DIM] = RGB15(13, 13, 13);
-    text_init(&txt, font_bin, fb, 256, 192);
     fatOk = fatInitDefault();
-    assets = nitroFSInit(NULL) ? fopen("nitro:/assets.bin", "rb") : 0;
+    const uint8_t *fontData = font_bin;
+    if (nitroFSInit(NULL)) {          /* всё содержимое игры читается с картриджа: его можно менять в готовом ROM без пересборки */
+        assets = fopen("nitro:/assets.bin", "rb"); scriptFile = fopen("nitro:/script.bin", "rb");
+        FILE *cf = fopen("nitro:/config.bin", "rb");
+        if (cf) { uint32_t n = (uint32_t)fread(cfgBuf, 1, sizeof cfgBuf, cf); fclose(cf); cfg_parse(cfgBuf, n); }
+        audioFile = fopen("nitro:/audio.bin", "rb");
+        if (audioFile && audio_init(fileRead, audioFile)) audio_enable(cfg_int("audio", 0));
+        FILE *ff = fopen("nitro:/font.bin", "rb");
+        if (ff) { if (fread(fontBuf, 1, sizeof fontBuf, ff) > 4) fontData = fontBuf; fclose(ff); }
+    }
+    text_init(&txt, fontData, fb, 256, 192);
 
     if (!initGame()) { say("Ошибка формата данных"); for (;;) swiWaitForVBlank(); }
-    Settings st = { 1, 1 }; loadFiles(&st);
+    Settings st = { 1, (uint8_t)cfg_int("fade", 1) }; loadFiles(&st);
     app_init(&app, used, &st);
     showTitleBg(); drawAppScreen();
 
@@ -165,11 +193,14 @@ int main(void) {
         while (need && !ended) {                             /* получить события до следующей реплики или выбора */
             if (!game_next(&game, &e)) { ended = 1; say("Конец. Нажмите A."); break; }
             if (e.type == EV_SAY) {
+                persistSync();
                 if (skipMode && !e.was_read) skipMode = 0;
                 if (skipMode) continue;
                 drawSay(&e); frames = 0; need = 0;
             } else if (e.type == EV_MUSIC) {
                 audio_music(e.a);
+            } else if (e.type == EV_SFX) {
+                audio_sfx(e.a);
             } else if (e.type == EV_MENU) {
                 skipMode = autoMode = 0; inMenu = 1; buildGameMenu(&e); drawGameMenu(); need = 0;
             }

@@ -1,0 +1,65 @@
+name: Build full game ROM
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    container: devkitpro/devkitarm:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-pil make gcc libc6-dev git ca-certificates fonts-dejavu-core
+          dkp-pacman -Syu --noconfirm nds-dev
+
+      - name: Generate base data
+        run: make data
+
+      - name: Host tests (non-blocking)
+        continue-on-error: true
+        run: make test 2>&1 | tee test.log
+
+      - name: Convert original scenario and images (best effort)
+        id: conv
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/WiNE-iNEFF/Everlasting-Source.git src
+          git -C src sparse-checkout set game
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/miosion/everlasting_summer_sources.git src2
+          git -C src2 sparse-checkout set --no-cone /tl/translation.rpy /media.rpy /resources.rpy /sprites.rpy
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/IGRINI/decompile_everlasting_summer_all.git src3
+          git -C src3 sparse-checkout set output/images/bg output/images/cg output/images/anim output/images/sprites
+          python3 tools/build_game.py src --images src3/output 2>&1 | tee convert.log
+
+      - name: Build ROM
+        run: |
+          set -o pipefail
+          make 2>&1 | tee build.log
+          ls -la *.nds
+
+      - name: Upload ROM
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: everlasting-nds
+          path: everlasting.nds
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: |
+            convert.log
+            build.log
+            test.log
+          if-no-files-found: ignore
