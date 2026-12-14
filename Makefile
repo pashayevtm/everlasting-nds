@@ -163,6 +163,7 @@ test:
 	gcc -DVM_PAGE=96 -Wall -Wextra tests/stream_test.c engine/game.c engine/vm.c engine/gfx.c -Iengine -o /tmp/st && python3 tools/rpy2bin.py /tmp/r.bin tests/realistic.rpy && python3 tools/mkassets.py /tmp/a.bin $(ASSETS) && /tmp/st /tmp/r.bin /tmp/a.bin
 	python3 tests/tools_test.py
 	python3 tests/audio_test.py
+	python3 tests/images_test.py
 	gcc -Wall tests/config_test.c engine/config.c -Iengine -o /tmp/ct && /tmp/ct
 	gcc -fsyntax-only -Wall -Wextra -Itests/stubs -Iengine source/main.c
 

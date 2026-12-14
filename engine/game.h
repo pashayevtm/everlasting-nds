@@ -21,5 +21,8 @@ int  hist_get(const Game *g, int back, HistEntry *out);      /* back=0 - пос�
 void game_save(const Game *g, SaveBlob *b);
 int  game_load(Game *g, const SaveBlob *b);                  /* 0 = повреждено; затем вызвать game_next - покажет ту же реплику */
 int  game_save_valid(const SaveBlob *b);                      /* магия, версия и контрольная сумма совпали */
+/* Профиль (persistent): первые VM_PERSIST числовых переменных переживают новую игру. Слияние по максимуму. 1 = профиль изменился. */
+#define VM_PERSIST 64
+int  game_persist_merge(Game *g, int16_t profile[VM_PERSIST]);
 int  game_auto_frames(const char *text);                     /* сколько кадров ждать в авто-режиме */
 #endif

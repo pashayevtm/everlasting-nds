@@ -9,9 +9,10 @@ def parse(b):
     if b[:4] != b'ESN2': raise SystemExit('не script.bin')
     nstr, stroff, code_off, entry = struct.unpack('<IIII', b[4:20])
     offs = [struct.unpack('<I', b[stroff + 4 * i:stroff + 4 * i + 4])[0] for i in range(nstr)]
-    strs = []
+    strs, end = [], stroff + 4 * nstr
     for o in offs:
-        e = b.index(b'\0', o); strs.append(b[o:e].decode('utf-8'))
+        e = b.index(b'\0', o); strs.append(b[o:e].decode('utf-8')); end = max(end, e + 1)
+    parse.tail = b[end:]                       # хвост ESYM (имена меток и переменных) сохраняется при пересборке
     return nstr, stroff, code_off, entry, strs
 def esc(s):
     out = []
@@ -38,7 +39,7 @@ def build(b, strs):
     nstr, stroff, code_off, entry, _ = parse(b)
     base = stroff + 4 * nstr; blob = bytearray(); offs = []
     for s in strs: offs.append(base + len(blob)); blob += s.encode('utf-8') + b'\0'
-    return b[:stroff] + b''.join(struct.pack('<I', o) for o in offs) + bytes(blob)
+    return b[:stroff] + b''.join(struct.pack('<I', o) for o in offs) + bytes(blob) + parse.tail
 
 def main():
     a = sys.argv[1:]

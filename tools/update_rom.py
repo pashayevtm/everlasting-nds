@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Одной командой обновляет содержимое готового ROM (без пересборки движка): сценарий, картинки, звуки, настройки, шрифт.
-  update_rom.py base.nds out.nds [--rpy a.rpy b.rpy ...] [--assets папка_с_картинками] [--audio список.tsv] [--config config.cfg] [--font font.bin]
+  update_rom.py base.nds out.nds [--rpy a.rpy b.rpy ...] [--assets папка_с_картинками] [--audio список.tsv] [--config config.cfg] [--font font.bin] [--translation translation.rpy]
 Берутся только указанные части; остальное в ROM остаётся как было."""
 import os, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
@@ -15,7 +15,7 @@ def main():
         elif cur: opts[cur].append(x)
     tmp = tempfile.mkdtemp(); rep = {}; py = sys.executable
     if 'rpy' in opts:
-        p = os.path.join(tmp, 'script.bin'); subprocess.check_call([py, os.path.join(here, 'rpy2bin.py'), p] + opts['rpy']); rep['script.bin'] = p
+        p = os.path.join(tmp, 'script.bin'); subprocess.check_call([py, os.path.join(here, 'rpy2bin.py'), p] + opts['rpy'] + sum([['--translation', t] for t in opts.get('translation', [])], [])); rep['script.bin'] = p
     if 'assets' in opts:
         p = os.path.join(tmp, 'assets.bin'); subprocess.check_call([py, os.path.join(here, 'mkassets.py'), p, opts['assets'][0]]); rep['assets.bin'] = p
     if 'audio' in opts:

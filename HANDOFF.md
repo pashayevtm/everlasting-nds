@@ -42,3 +42,14 @@
 - Весь код под ARM ни разу не компилировался с актуальным libnds/calico: возможны ошибки сборки (особенно audio.c под `ARM9`, `soundEnable/soundPlaySample/DC_FlushRange`, `nitroFSInit`, `touchRead`).
 - Не проверено поведение на реальном железе/эмуляторе: режимы видео и банки VRAM, чтение `nitro:/...`, запись сохранений через FAT, звук, расход ОЗУ (статика около 2,1 МБ из 4 МБ).
 - Формат байткода и ассетов теперь зафиксирован (ESN2, ESA2, ESS1). Его изменение сделает старый контент несовместимым.
+
+## Инструменты анализа (для работы с присланным ROM)
+- `python3 tools/audit_rom.py rom.nds --missing missing.tsv` - что в сценарии (реплики, выборы, переходы, музыка) и каких ресурсов (фоны, спрайты, музыка, звуки) не хватает в ROM.
+- `python3 tools/script_dump.py rom.nds --out dump.txt --needs needs.tsv` - сценарий в читаемом виде с метками и именами переменных (хвост ESYM пишет rpy2bin).
+- `python3 tools/coverage.py rom.nds 500` - случайные прохождения: охват реплик, зацикливания, число разных финалов.
+
+## Картинки (облачная сборка)
+- Источник: IGRINI/decompile_everlasting_summer_all (папка `output/images`: bg, cg, anim, sprites) плюс `resources.rpy` и `sprites.rpy` из miosion/everlasting_summer_sources. Workflow `build.yml` клонирует их (sparse) и вызывает `tools/build_game.py src --images src3/output`.
+- Берутся только картинки, которые нужны сценарию (`script_dump --needs`). Фон `bg_*`: по высоте 192, обрезка по центру до 256. `cg_*`, `anim_*`: вписываются целиком. Спрайты: слои `im.Composite` склеиваются (дневной вариант), масштаб 192/1080, пустые поля по бокам обрезаются. Ненайденное - в `images_missing.tsv`.
+- Позиции спрайтов в `config.cfg` пересчитаны под обрезку фона (xalign*341-42).
+- Не сделано: вечерние/ночные оттенки спрайтов (sprite_time), аватары (`output/images/avatars`, нужны только для экрана сообщений телефона), интерфейс gui.

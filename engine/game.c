@@ -77,3 +77,12 @@ int game_auto_frames(const char *text) {
     int n = 0; for (const char *s = text; s && *s; s++) if (((unsigned char)*s & 0xC0) != 0x80) n++;
     return 60 + 3 * n;               /* ~1 с + 3 кадра на символ */
 }
+int game_persist_merge(Game *g, int16_t profile[VM_PERSIST]) {
+    int changed = 0;
+    for (int i = 0; i < VM_PERSIST; i++) {
+        int16_t m = g->vm.vars[i] > profile[i] ? g->vm.vars[i] : profile[i];
+        if (m != profile[i]) { profile[i] = m; changed = 1; }
+        g->vm.vars[i] = m;
+    }
+    return changed;
+}

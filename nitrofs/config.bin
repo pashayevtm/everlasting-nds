@@ -3,11 +3,11 @@ title=БЕСКОНЕЧНОЕ ЛЕТО
 audio=0
 fade=1
 # позиции спрайтов (центр по X, 0..255)
-pos.left=64
-pos.cleft=90
+pos.left=53
+pos.cleft=78
 pos.center=128
-pos.cright=166
-pos.right=192
-pos.fleft=40
-pos.fright=216
+pos.cright=177
+pos.right=203
+pos.fleft=12
+pos.fright=244
 # цвета имён: color.Имя=#rrggbb

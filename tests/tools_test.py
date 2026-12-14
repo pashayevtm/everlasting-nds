@@ -68,4 +68,11 @@ upd = os.path.join(tmp, 'u.nds')
 subprocess.check_call([sys.executable, os.path.join(T, 'update_rom.py'), base, upd, '--rpy', os.path.join(root, 'tests', 'realistic.rpy'), '--assets', os.path.join(root, 'data', 'assets_sample'), '--audio', os.path.join(root, 'data', 'audio.tsv'), '--config', cfg], stdout=subprocess.DEVNULL)
 ru = rom_tool.Rom(open(upd, 'rb').read())
 check(ru.read('script.bin')[:4] == b'ESN2' and ru.read('assets.bin')[:4] == b'ESA2' and ru.read('audio.bin')[:4] == b'ESS1' and ru.read('config.bin') == b'title=\xd0\xa2\xd0\xb5\xd1\x81\xd1\x82\naudio=1\n' and ru.read('font.bin') == b'F' * 100, 'update_rom: сценарий, ресурсы, звук и настройки заменены, шрифт не тронут')
+# дизассемблер, аудит, охват
+out = subprocess.run([sys.executable, os.path.join(T, 'script_dump.py'), sb], capture_output=True, text=True).stdout
+check('label start:' in out and 'SAY #0 Славя:' in out and 'MENU (2 вариантов)' in out and '(если ' in out, 'script_dump: метки, реплики, меню и условия читаются обратно')
+au = subprocess.run([sys.executable, os.path.join(T, 'audit_rom.py'), upd], capture_output=True, text=True).stdout
+check('реплик 13' in au and 'bg      нужно уникальных:' in au, 'audit_rom: статистика и список нужных ресурсов')
+cv = subprocess.run([sys.executable, os.path.join(T, 'coverage.py'), sb, '100'], capture_output=True, text=True).stdout
+check('ENDED 100' in cv and 'Охват:' in cv, 'coverage: случайные прохождения заканчиваются без зацикливания')
 print('ВСЁ ОК' if not fails else f'ПРОВАЛЕНО {fails}'); sys.exit(1 if fails else 0)

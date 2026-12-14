@@ -28,6 +28,7 @@ static Event e;
 static int subBg, topBg, fatOk;
 static FILE *assets, *scriptFile, *audioFile;
 static char cfgBuf[16384];
+static int16_t profile[VM_PERSIST];                /* persistent-переменные: everlasting.prs */
 static uint8_t fontBuf[65536];                    /* шрифт из nitro:/font.bin (если есть) */
 static SaveBlob ram[SLOT_COUNT];
 static uint8_t used[SLOT_COUNT];
@@ -113,6 +114,7 @@ static void loadFiles(Settings *st) {
         if ((f = fopen(p, "rb"))) { if (fread(&ram[i], sizeof(SaveBlob), 1, f) == 1 && game_save_valid(&ram[i])) used[i] = 1; fclose(f); }
     }
     if ((f = fopen("everlasting.rd", "rb"))) { if (fread(game.read, 1, READ_BYTES, f) != READ_BYTES) memset(game.read, 0, READ_BYTES); fclose(f); }
+    if ((f = fopen("everlasting.prs", "rb"))) { if (fread(profile, sizeof profile, 1, f) != 1) memset(profile, 0, sizeof profile); fclose(f); }
     if ((f = fopen("everlasting.cfg", "rb"))) { Settings t; if (fread(&t, sizeof t, 1, f) == 1 && t.auto_speed < 3) *st = t; fclose(f); }
 }
 static void saveSlotFile(int n) {
@@ -125,12 +127,17 @@ static void saveSettings(void) {
     if (!fatOk) return;
     FILE *f = fopen("everlasting.cfg", "wb"); if (f) { fwrite(&app.st, sizeof app.st, 1, f); fclose(f); }
 }
+static void saveProfile(void) {
+    if (!fatOk) return;
+    FILE *f = fopen("everlasting.prs", "wb"); if (f) { fwrite(profile, sizeof profile, 1, f); fclose(f); }
+}
+static void persistSync(void) { if (game_persist_merge(&game, profile)) saveProfile(); }
 static void startPlaying(void) { need = 1; ended = 0; inMenu = 0; autoMode = skipMode = 0; histMode = 0; }
 
 static void doAction(void) {
     switch (app.act) {
-    case ACT_NEW_GAME:  initGame(); startPlaying(); break;
-    case ACT_LOAD_SLOT: if (game_load(&game, &ram[app.arg])) startPlaying(); else app_to_title(&app); break;
+    case ACT_NEW_GAME:  initGame(); persistSync(); startPlaying(); break;
+    case ACT_LOAD_SLOT: if (game_load(&game, &ram[app.arg])) { persistSync(); startPlaying(); } else app_to_title(&app); break;
     case ACT_SAVE_SLOT: game_save(&game, &ram[app.arg]); used[app.arg] = 1; app_set_slot(&app, app.arg, 1); saveSlotFile(app.arg); break;
     case ACT_TO_TITLE:  showTitleBg(); break;
     case ACT_RESUME:    redrawGame(); break;
@@ -186,6 +193,7 @@ int main(void) {
         while (need && !ended) {                             /* получить события до следующей реплики или выбора */
             if (!game_next(&game, &e)) { ended = 1; say("Конец. Нажмите A."); break; }
             if (e.type == EV_SAY) {
+                persistSync();
                 if (skipMode && !e.was_read) skipMode = 0;
                 if (skipMode) continue;
                 drawSay(&e); frames = 0; need = 0;

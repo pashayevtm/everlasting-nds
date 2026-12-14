@@ -23,9 +23,13 @@ def conv(path, name, raw=False):
     im = Image.open(path).convert('RGBA')
     is_bg = name.startswith(('bg_', 'cg_', 'anim_'))
     if is_bg:
-        im = im.convert('RGB'); k = min(256 / im.width, 192 / im.height)           # вписать целиком, пустое место чёрное
-        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-        canvas = Image.new('RGB', (256, 192), (0, 0, 0)); canvas.paste(im, ((256 - im.width) // 2, (192 - im.height) // 2)); im = canvas
+        im = im.convert('RGB')
+        if name.startswith('bg_'):                      # фон: по высоте 192, обрезка по центру до 256 (тот же масштаб, что у спрайтов)
+            k = 192 / im.height; im = im.resize((max(256, round(im.width * k)), 192), Image.LANCZOS); x0 = (im.width - 256) // 2; im = im.crop((x0, 0, x0 + 256, 192))
+        else:                                           # CG и анимация: вписать целиком, пустое место чёрное
+            k = min(256 / im.width, 192 / im.height)
+            im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+            canvas = Image.new('RGB', (256, 192), (0, 0, 0)); canvas.paste(im, ((256 - im.width) // 2, (192 - im.height) // 2)); im = canvas
         q = im.quantize(256, method=Image.MEDIANCUT, dither=Image.FLOYDSTEINBERG)
         pal = q.getpalette()[:768]; pix = bytes(px(q)); n = len(pal) // 3; flags = 0
     else:
