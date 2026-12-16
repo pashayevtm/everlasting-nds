@@ -59,6 +59,7 @@ def main():
             fp = os.path.join(root, src) if src else None
             if not fp or not os.path.exists(fp): missing.append((kind, key, 'нет файла')); continue
             shutil.copy(fp, os.path.join(out, key + os.path.splitext(fp)[1])); n_ok += 1
+    Image.new('RGB', (256, 192), (0, 0, 0)).save(os.path.join(out, 'bg_black.png'))     # `scene black` / bg_black: сплошной чёрный экран
     mp = opt('--missing')
     if mp:
         with open(mp, 'w', encoding='utf-8') as f:

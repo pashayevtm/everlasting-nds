@@ -5,7 +5,93 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  # 1. Содержимое игры: сценарий, картинки (скачиваются из открытых репозиториев)
+  content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil fonts-dejavu-core git gcc make
+      - name: Base data
+        run: make data
+      - name: Host tests (non-blocking)
+        continue-on-error: true
+        run: make test 2>&1 | tee test.log
+      - name: Convert original scenario and images (best effort)
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/WiNE-iNEFF/Everlasting-Source.git src
+          git -C src sparse-checkout set game
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/miosion/everlasting_summer_sources.git src2
+          git -C src2 sparse-checkout set --no-cone /tl/translation.rpy /media.rpy /resources.rpy /sprites.rpy
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/IGRINI/decompile_everlasting_summer_all.git src3
+          git -C src3 sparse-checkout set output/images/bg output/images/cg output/images/anim output/images/sprites
+          python3 tools/build_game.py src --images src3/output 2>&1 | tee convert.log
+      - name: Upload content
+        uses: actions/upload-artifact@v4
+        with:
+          name: content
+          path: |
+            nitrofs
+            embed
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-content
+          path: |
+            convert.log
+            test.log
+            images_missing.tsv
+          if-no-files-found: ignore
+
+  # 2. Основной ROM: набор BlocksDS (работает в обычных эмуляторах и на DS)
+  rom-blocksds:
+    needs: content
+    runs-on: ubuntu-latest
+    container: skylyrac/blocksds:slim-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: content
+          path: .
+      - name: Tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-pil make
+      - name: Build ROM (BlocksDS)
+        run: |
+          set -o pipefail
+          make blocksds 2>&1 | tee build-blocksds.log
+          ls -la *.nds
+      - name: Finalize (NDS-only header, title and icon)
+        run: |
+          python3 tools/patch_rom.py everlasting.nds everlasting_final.nds --title "Бесконечное лето\nпорт для Nintendo DS\nBlocksDS" --icon data/icon.png
+          python3 tools/rom_tool.py ndsonly everlasting_final.nds everlasting_blocksds.nds
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: everlasting-nds
+          path: everlasting_blocksds.nds
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-blocksds
+          path: build-blocksds.log
+          if-no-files-found: ignore
+
+  # 3. Запасной ROM на devkitPro (libnds 2.x/calico: работает не во всех эмуляторах)
+  rom-calico:
+    needs: content
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm:latest
     defaults:
@@ -13,39 +99,29 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: content
+          path: .
+      - name: Tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 python3-pil make gcc libc6-dev
+          apt-get install -y --no-install-recommends python3 python3-pil make
           dkp-pacman -Syu --noconfirm nds-dev
-
-      - name: Host tests (non-blocking)
-        continue-on-error: true
-        run: make test 2>&1 | tee test.log
-
-      - name: Generate data
-        run: make data
-
       - name: Build ROM
         run: |
           set -o pipefail
-          make 2>&1 | tee build.log
-          ls -la *.nds
-
+          make 2>&1 | tee build-calico.log
+          python3 tools/rom_tool.py ndsonly everlasting.nds everlasting_calico.nds
       - name: Upload ROM
-        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: everlasting-nds
-          path: everlasting.nds
-
+          name: everlasting-calico-nds
+          path: everlasting_calico.nds
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: logs
-          path: |
-            build.log
-            test.log
+          name: logs-calico
+          path: build-calico.log
           if-no-files-found: ignore

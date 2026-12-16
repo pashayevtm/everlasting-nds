@@ -81,6 +81,10 @@ static void drawHistory(int off) {
     }
     flip();
 }
+static int bootY = 4;
+static void boot(const char *msg) {                      /* строки загрузки на нижнем экране: видно, на каком шаге остановка */
+    text_draw(&txt, msg, 4, bootY, 248, C_TEXT); bootY += 14; flip();
+}
 static void say(const char *s) { Event ev = { .type = EV_SAY, .b = s }; drawSay(&ev); }
 static void redrawGame(void) {
     if (inMenu) drawGameMenu(); else if (ended) say("Конец. Нажмите A."); else drawSay(&e);
@@ -154,9 +158,17 @@ int main(void) {
     BG_PALETTE_SUB[C_BG] = RGB15(2, 3, 9);     BG_PALETTE_SUB[C_TEXT] = RGB15(31, 31, 31);
     BG_PALETTE_SUB[C_NAME] = RGB15(31, 26, 8); BG_PALETTE_SUB[C_SEL] = RGB15(12, 31, 20);
     BG_PALETTE_SUB[C_BOX] = RGB15(5, 8, 18);   BG_PALETTE_SUB[C_DIM] = RGB15(13, 13, 13);
+    text_init(&txt, font_bin, fb, 256, 192);              /* встроенный шрифт сразу, чтобы показывать ход загрузки */
+    text_clear(&txt, C_BG);
+    for (int i = 0; i < GFX_W * GFX_H; i++) scene[i] = 0x8000 | RGB15(3, 5, 12);          /* верхний экран не белый */
+    dmaCopy(scene, bgGetGfxPtr(topBg), sizeof scene);
+    boot("Бесконечное лето: загрузка");
     fatOk = fatInitDefault();
+    boot(fatOk ? "FAT: есть" : "FAT: нет (сохранения только в памяти)");
     const uint8_t *fontData = font_bin;
-    if (nitroFSInit(NULL)) {          /* всё содержимое игры читается с картриджа: его можно менять в готовом ROM без пересборки */
+    int nitroOk = nitroFSInit(NULL);
+    boot(nitroOk ? "NitroFS: есть" : "NitroFS: нет, встроенные данные");
+    if (nitroOk) {            /* всё содержимое игры читается с картриджа: его можно менять в готовом ROM без пересборки */
         assets = fopen("nitro:/assets.bin", "rb"); scriptFile = fopen("nitro:/script.bin", "rb");
         FILE *cf = fopen("nitro:/config.bin", "rb");
         if (cf) { uint32_t n = (uint32_t)fread(cfgBuf, 1, sizeof cfgBuf, cf); fclose(cf); cfg_parse(cfgBuf, n); }
@@ -164,8 +176,10 @@ int main(void) {
         if (audioFile && audio_init(fileRead, audioFile)) audio_enable(cfg_int("audio", 0));
         FILE *ff = fopen("nitro:/font.bin", "rb");
         if (ff) { if (fread(fontBuf, 1, sizeof fontBuf, ff) > 4) fontData = fontBuf; fclose(ff); }
+        boot(scriptFile && assets ? "Сценарий и ресурсы: найдены" : "Сценарий/ресурсы: не найдены");
     }
     text_init(&txt, fontData, fb, 256, 192);
+    boot("Запуск...");
 
     if (!initGame()) { say("Ошибка формата данных"); for (;;) swiWaitForVBlank(); }
     Settings st = { 1, (uint8_t)cfg_int("fade", 1) }; loadFiles(&st);

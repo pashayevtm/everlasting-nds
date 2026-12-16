@@ -12,7 +12,7 @@ static uint32_t r32(const uint8_t *p) { return p[0] | (p[1] << 8) | ((uint32_t)p
 static uint32_t fnv1a(const char *s) { uint32_t h = 0x811C9DC5u; for (; *s; s++) h = (h ^ (uint8_t)*s) * 0x01000193u; return h; }
 
 /* ---- «железо»: на консоли libnds, на ПК - заглушка с счётчиками для тестов ---- */
-#ifdef ARM9
+#if defined(ARM9) || defined(__NDS__)
 #include <nds.h>
 static int mus_id = -1, sfx_id = -1;
 static void hw_init(void) { soundEnable(); }
