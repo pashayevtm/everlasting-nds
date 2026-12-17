@@ -1,0 +1,1 @@
+int fatInitDefault(void);

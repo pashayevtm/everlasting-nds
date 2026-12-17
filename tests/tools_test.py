@@ -61,6 +61,12 @@ check(nstrs[i] == 'Добро пожаловать в НОВЫЙ лагерь!\n
 subprocess.check_call(['gcc', '-o', os.path.join(tmp, 'ht'), os.path.join(here, 'host_test.c'), os.path.join(root, 'engine/game.c'), os.path.join(root, 'engine/vm.c'), os.path.join(root, 'engine/gfx.c'), '-I' + os.path.join(root, 'engine')], stderr=subprocess.DEVNULL)
 o = subprocess.run([os.path.join(tmp, 'ht'), nb, '0,0'], capture_output=True, text=True).stdout
 check('НОВЫЙ лагерь' in o and 'Вторая строка' in o, 'игра показывает изменённый текст')
+# ndsonly: убрать DSi-признак
+fr2, _, _ = make_rom({'script.bin': b'S' * 10}); fr2 = bytearray(fr2); fr2[0x12] = 2
+for i in range(0x180, 0x200): fr2[i] = 0x55
+fr2[0x15E:0x160] = struct.pack('<H', rom_tool.crc16(bytes(fr2[:0x15E])))
+rr = rom_tool.Rom(bytes(fr2)); rr.nds_only(); o2 = rr.finish()
+check(o2[0x12] == 0 and not any(o2[0x180:0x1000]) and struct.unpack('<H', o2[0x15E:0x160])[0] == rom_tool.crc16(o2[:0x15E]) and rom_tool.Rom(o2).read('script.bin') == b'S' * 10, 'ndsonly: unitcode=0, DSi-поля очищены, CRC пересчитан, файлы целы')
 # update_rom: всё содержимое одной командой
 base = os.path.join(tmp, 'base.nds'); fr, _, _ = make_rom({'script.bin': b'S' * 100, 'assets.bin': b'A' * 100, 'font.bin': b'F' * 100, 'config.bin': b'c' * 10, 'audio.bin': b'a' * 10}); open(base, 'wb').write(fr)
 cfg = os.path.join(tmp, 'c.cfg'); open(cfg, 'w').write('title=Тест\naudio=1\n')

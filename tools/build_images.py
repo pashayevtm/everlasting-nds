@@ -38,6 +38,10 @@ def main():
     defs = {}; comps = {}
     for p in opt('--defs', True):
         t = read(p); defs.update(simple_defs(t)); comps.update(composites(t))
+    solids = {}
+    for p in opt('--defs', True):
+        for mm in re.finditer(r'^\s*image\s+([\w ]+?)\s*=\s*(?:Solid\(\s*)?["\']#([0-9a-fA-F]{6})["\']\s*\)?\s*$', read(p), re.M):
+            solids['_'.join(mm.group(1).split())] = tuple(int(mm.group(2)[i:i + 2], 16) for i in (0, 2, 4))
     root, out = opt('--root'), opt('--out'); os.makedirs(out, exist_ok=True); missing = []; n_ok = 0
     for kind, key, *_ in needs:
         if kind == 'sprite':
@@ -59,6 +63,10 @@ def main():
             fp = os.path.join(root, src) if src else None
             if not fp or not os.path.exists(fp): missing.append((kind, key, 'нет файла')); continue
             shutil.copy(fp, os.path.join(out, key + os.path.splitext(fp)[1])); n_ok += 1
+    for nm, col in (('bg_black', (0, 0, 0)), ('black', (0, 0, 0)), ('black_long', (0, 0, 0)), ('white', (255, 255, 255))):   # однотонные экраны
+        Image.new('RGB', (256, 192), col).save(os.path.join(out, nm + '.png'))
+    for key, col in solids.items():                                       # image x = "#rrggbb" / Solid("#rrggbb")
+        Image.new('RGB', (256, 192), col).save(os.path.join(out, key + '.png'))
     mp = opt('--missing')
     if mp:
         with open(mp, 'w', encoding='utf-8') as f:

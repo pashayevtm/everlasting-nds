@@ -1,0 +1,13 @@
+# Настройки движка (меняются в готовом ROM: rom_tool.py replace ... config.bin=...)
+title=БЕСКОНЕЧНОЕ ЛЕТО
+audio=0
+fade=1
+# позиции спрайтов (центр по X, 0..255)
+pos.left=64
+pos.cleft=90
+pos.center=128
+pos.cright=166
+pos.right=192
+pos.fleft=40
+pos.fright=216
+# цвета имён: color.Имя=#rrggbb

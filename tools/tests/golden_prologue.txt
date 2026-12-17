@@ -1,0 +1,21 @@
+MUSIC music_a_promise_from_distant_days_v2
+SCENE bg=anim prolog_1 slots=
+SAY [-] Мне опять снился сон.
+SAY [-] Этот сон...
+SCENE bg=bg ext_camp_entrance_night slots=[owl:][prologue_dream:]
+SAY [dreamgirl] Ты пойдёшь со мной?
+SAY [-] Пойду?..
+CHOICE 0: Да, я пойду с тобой
+CHOICE 1: Нет, я останусь здесь
+-> pick 0
+SAY [-] Каждый раз так сложно решить, что же ответить.
+MUSIC 
+SAY [-] Наверное, в этом есть доля правды, ведь компьютер на 90% обеспечивает моё общение с внешним миром.
+SFX sfx_keyboard_mouse_computer_noise
+SFX file_door_open
+SFX 
+SCENE bg=anim 1_prologue slots=
+SAY [-] Конечно, всё начиналось не так...
+SCENE bg=anim 1_prologue slots=
+SAY [-] Конец фрагмента.
+END

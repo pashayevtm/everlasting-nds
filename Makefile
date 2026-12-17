@@ -10,7 +10,7 @@
 ifeq ($(strip $(MAKECMDGOALS)),)
 NEED_TOOLCHAIN := 1
 else
-NEED_TOOLCHAIN := $(filter-out data test clean,$(MAKECMDGOALS))
+NEED_TOOLCHAIN := $(filter-out data test clean blocksds,$(MAKECMDGOALS))
 endif
 
 ifneq ($(strip $(NEED_TOOLCHAIN)),)
@@ -125,7 +125,7 @@ export GAME_ICON := $(CURDIR)/$(BUILD)/$(notdir $(basename $(ICON))).grf
 endif
 endif
 
-.PHONY: $(BUILD) clean data test
+.PHONY: $(BUILD) clean data test blocksds
 
 #---------------------------------------------------------------------------------
 $(BUILD):
@@ -166,6 +166,15 @@ test:
 	python3 tests/images_test.py
 	gcc -Wall tests/config_test.c engine/config.c -Iengine -o /tmp/ct && /tmp/ct
 	gcc -fsyntax-only -Wall -Wextra -Itests/stubs -Iengine source/main.c
+
+# Сборка набором BlocksDS (SDK с совместимостью с обычными эмуляторами и DS; libnds 2.x/calico в DeSmuME даёт белый экран)
+BLOCKSDS ?= /opt/blocksds/core
+blocksds:
+	@T=$$(ls -d $(BLOCKSDS)/sys/default_makefiles/rom_arm9* 2>/dev/null | grep -v combined | head -1); \
+	if [ -z "$$T" ]; then echo "нет шаблона BlocksDS в $(BLOCKSDS)/sys/default_makefiles:"; ls $(BLOCKSDS)/sys/default_makefiles; exit 1; fi; \
+	echo "шаблон BlocksDS: $$T"; cp $$T/Makefile blocksds.mk; \
+	$(MAKE) -f blocksds.mk NAME=everlasting GAME_TITLE="Everlasting Summer" GAME_SUBTITLE="NDS port" GAME_AUTHOR="NDS port" GAME_ICON=icon.bmp \
+	    SOURCEDIRS="source engine" INCLUDEDIRS="engine build/everlasting/embed" BINDIRS="embed" NITROFSDIR="nitrofs"
 
 #---------------------------------------------------------------------------------
 else

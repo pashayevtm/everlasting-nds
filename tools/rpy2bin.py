@@ -244,15 +244,21 @@ def parse(L, i, ind):
         if re.match(r'return\b', t): nodes.append(('ret',)); continue
         m = re.match(r'scene\s+(.+)$', t)
         if m:
-            toks = re.split(r'\s+(?:with|at|behind|onlayer|zorder)\b', m.group(1))[0].split()
+            body = m.group(1)
+            if body.endswith(':'):                          # scene x: + блок ATL (анимация) - блок пропускаем, имя без ':'
+                body = body[:-1]
+                while i < len(L) and L[i][0] > ind: i += 1
+            toks = re.split(r'\s+(?:with|at|behind|onlayer|zorder)\b', body)[0].split()
             if toks and toks[0] != 'black': nodes.append(('bg', ' '.join(toks)))
-            else: nodes.append(('bg', ''))
+            else: nodes.append(('bg', 'bg black'))
             continue
         m = re.match(r'(?:show|image)\s+(.+)$', t) if t.startswith('show ') else None
         if m:
             if t.endswith(':'):                      # ATL-блок под show (pos, anim...): пропускаем тело
                 while i < len(L) and L[i][0] > ind: i += 1
                 m = re.match(r'show\s+(.+):$', t)
+            if m.group(1).split()[0] in ('bg', 'cg', 'anim'):          # show bg/cg/anim X - это смена картинки на экране, не спрайт
+                nodes.append(('bg', ' '.join(re.split(r'\s+(?:with|at|behind|as|onlayer|zorder)\b', m.group(1))[0].split()))); continue
             toks = re.split(r'\s+(?:with|at|behind|as|onlayer|zorder)\b', m.group(1))[0].split()
             pm = re.search(r'\sat\s+(\w+)', m.group(1))
             if toks: nodes.append(('show', toks[0], ' '.join(toks[1:]), pm.group(1) if pm else '')); continue

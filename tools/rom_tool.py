@@ -3,6 +3,7 @@
   rom_tool.py list rom.nds
   rom_tool.py extract rom.nds путь/в/ROM файл_на_диске
   rom_tool.py replace rom.nds out.nds путь=файл [путь=файл ...]
+  rom_tool.py ndsonly rom.nds out.nds    - убрать признак DSi (unitcode=0) и DSi-поля заголовка
 Если новый файл не больше старого, он пишется на то же место; иначе дописывается в конец ROM, запись FAT перенаправляется.
 Размеры и контрольная сумма заголовка пересчитываются. Код (ARM9/ARM7) не трогается."""
 import struct, sys
@@ -42,6 +43,11 @@ class Rom:
             used = max(struct.unpack('<I', self.d[0x80:0x84])[0], len(self.d)); start = (used + 0x1FF) & ~0x1FF
             self.d.extend(b'\xff' * (start - len(self.d))); self.d.extend(data)
             struct.pack_into('<2I', self.d, ent, start, start + len(data))
+    def nds_only(self):
+        """Сделать из DSi-совместимого ROM обычный NDS: unitcode=0 и очистка DSi-расширения заголовка (0x180..0xFFF).
+        Нужно эмуляторам, которые видят unitcode=2 и пытаются загрузиться как DSi (белый экран)."""
+        self.d[0x12] = 0
+        for i in range(0x180, min(0x1000, len(self.d))): self.d[i] = 0
     def finish(self):
         end = len(self.d); n = 0
         while (0x20000 << n) < end: n += 1
@@ -58,6 +64,8 @@ def main():
             s, e = r.span(p); print(f'{fid:4d}  {e - s:10d}  @{s:#010x}  {p}')
     elif a[0] == 'extract' and len(a) == 4:
         open(a[3], 'wb').write(r.read(a[2])); print('ok', a[2], '->', a[3])
+    elif a[0] == 'ndsonly' and len(a) == 3:
+        r.nds_only(); open(a[2], 'wb').write(r.finish()); print(a[2], 'готов: обычный NDS (unitcode 0)')
     elif a[0] == 'replace' and len(a) >= 4:
         for kv in a[3:]:
             p, f = kv.split('=', 1); r.replace(p, open(f, 'rb').read()); print('заменён', p)
